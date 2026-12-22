@@ -78,7 +78,7 @@ export function mount(actions){
     el.title=label
     el.setAttribute('aria-label',label)
   }
-  let inside=false,roomView=0
+  let inside=false,roomView=0,entering=false
   function viewLabel(){
     if(inside){
       change('view',[PanelsTopLeft,Monitor,Tv,Sofa,View][roomView],
@@ -91,16 +91,36 @@ export function mount(actions){
     if(on)settings(false)
     get('apartment').setAttribute('aria-pressed',on)
     change('apartment',House,on?'返回室外 (I)':'高层公寓 (I)')
-    get('projector').hidden=!on
     roomView=0
     viewLabel()
-    actions.room(on)
-    sound.setInside(on)
+    const task=on&&actions.prepareRoom()
+    entering=!!task
+    document.body.classList.toggle('entering',entering)
+    get('projector').hidden=!on||entering
+    if(!task){
+      actions.room(on)
+      sound.setInside(on)
+      return
+    }
+    // Keep the city interactive. I or Reset cancels the transition, while
+    // V can already select a seat before the apartment module is ready.
+    task.then(()=>{
+      if(!inside||!entering)return
+      entering=false
+      document.body.classList.remove('entering')
+      get('projector').hidden=false
+      actions.room(true)
+      if(roomView)actions.look(roomView)
+      sound.setInside(true)
+    }).catch(error=>{
+      console.warn('Apartment unavailable',error)
+      if(inside)setInside(false)
+    })
   }
   get('apartment').onclick=()=>setInside(!inside)
   get('projector').hidden=true
   get('projector').onclick=()=>{
-    if(inside)get('projector').setAttribute('aria-pressed',actions.project())
+    if(inside&&!entering)get('projector').setAttribute('aria-pressed',actions.project())
   }
   function options(row){
     for(const [id,key] of [['periods','clock'],['conditions','weather']]){
@@ -156,7 +176,7 @@ export function mount(actions){
   function indoorView(n){
     auto(false)
     roomView=n
-    actions.look(roomView)
+    if(!entering)actions.look(roomView)
     viewLabel()
   }
   get('quality').onclick=()=>{
@@ -205,7 +225,7 @@ export function mount(actions){
   tabs.forEach((t,i)=>{t.onclick=()=>select(i)})
   get('world').addEventListener('dblclick',e=>{
     if(hud.hidden){e.stopImmediatePropagation();hide();return}
-    if(inside&&actions.seatHit(e))indoorView(1)
+    if(inside&&!entering&&actions.seatHit(e))indoorView(1)
   })
   document.addEventListener('pointerdown',e=>{
     if(!get('more').contains(e.target)&&!get('settings').contains(e.target))settings(false)

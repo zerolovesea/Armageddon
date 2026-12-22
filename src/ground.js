@@ -263,10 +263,11 @@ function winterAndDrought(snow,desert){
   }
   const clay=pbr('mud',{vertexColors:true,normalScale:new T.Vector2(1.1,1.1),color:0xc5ac91})
   clay.userData.groundCover=powder.userData.groundCover=true
+  const sand={
+    sandAlbedo:{value:tex('sand-albedo',true)},sandRoughness:{value:tex('sand-rough')},sandNormal:{value:tex('sand-normal')}
+  }
   clay.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{
-      sandAlbedo:{value:tex('sand-albedo',true)},sandRoughness:{value:tex('sand-rough')},sandNormal:{value:tex('sand-normal')}
-    })
+    Object.assign(shader.uniforms,sand)
     shader.vertexShader='attribute float deposition; varying float deposit;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\n deposit=deposition;')
     shader.fragmentShader='varying float deposit;uniform sampler2D sandAlbedo,sandRoughness,sandNormal;\n'+shader.fragmentShader

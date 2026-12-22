@@ -1,4 +1,4 @@
-import {asset} from './asset.js'
+import {surface} from './stream.js'
 import * as T from 'three'
 
 export function rng(seed) {
@@ -7,10 +7,10 @@ export function rng(seed) {
     return a+(b-a)*(seed/4294967296)
   }
 }
-const cache = new Map(), loader = new T.TextureLoader()
+const cache = new Map()
 export function tex(name,color=false) {
   if (!cache.has(name)) {
-    const t = loader.load(asset('/maps/'+name+'.jpg'))
+    const t = surface('/maps/'+name+'.jpg')
     t.wrapS = t.wrapT = T.RepeatWrapping
     if (color) t.colorSpace = T.SRGBColorSpace
     t.anisotropy=8

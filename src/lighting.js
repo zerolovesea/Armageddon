@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import {asset} from './asset.js'
+import {preview,streaming} from './stream.js'
 import * as architecture from './architecture.js'
 import {rng} from './utils.js'
 
@@ -24,10 +25,13 @@ const skyNames={
   storm:['approaching_storm',1.31,.54],
 }
 const col=x=>new T.Color(x)
-export const skies={}
-export const skyReady=Promise.all(Object.entries(skyNames).map(async([key,[file]])=>{
+const skies={},pending=new Map()
+let smallSky
+async function readSky(key,small){
+  const [file]=skyNames[key]
   const url=key==='clear'?'/maps/sky.hdr':'/sky/'+file+'.hdr'
-  const t=await new HDRLoader().loadAsync(asset(url))
+  const loader=new HDRLoader()
+  const t=await loader.loadAsync(small||asset(url))
   if(key==='night'){
     // Balance the warm horizon of the HDR capture for the blue city haze.
     const {data}=t.image
@@ -50,8 +54,29 @@ export const skyReady=Promise.all(Object.entries(skyNames).map(async([key,[file]
     }
   }
   t.mapping=T.EquirectangularReflectionMapping
-  skies[key]=t
-}))
+  return t
+}
+
+export function loadSky(key){
+  if(skies[key])return Promise.resolve(skies[key])
+  if(!pending.has(key)){
+    pending.set(key,readSky(key).then(texture=>skies[key]=texture)
+      .finally(()=>pending.delete(key)))
+  }
+  return pending.get(key)
+}
+
+export async function initialSky(){
+  if(!streaming)return Promise.all(Object.keys(skyNames).map(loadSky))
+  const small=(await preview('street'))['/maps/sky.hdr']
+  if(small){
+    try{
+      smallSky=await readSky('clear',small)
+      return
+    }catch{/* Fall back to the full map. */}
+  }
+  await loadSky('clear')
+}
 
 export function horizon(scene){
   // Distant haze should meet the skyline even when the HDRI is brighter
@@ -92,7 +117,7 @@ export function climate(s,hour,weather){
   const density=original?s.density:Math.max(s.density*(w==='clear'?.7:.94),({fog:.036,rain:.013,storm:.022,downpour:.019,dust:.027,blizzard:.025,cloud:.01})[w]||.006)
   const cast=col(direct).lerp(w==='dust'?col(0xffb674):col(0xd0e0fc),amount)
   return {dir,sun:cast,power:power*(1-amount*.91),hemi:col(fill).lerp(weatherTint,amount*.27),fill:ambient*(1-amount*.19),fog,density,dark,
-    grade:daylight?s.grade:grade.map((v,i)=>v*(.64+s.grade[i]*.36)),sky:skies[name],
+    grade:daylight?s.grade:grade.map((v,i)=>v*(.64+s.grade[i]*.36)),skyKey:name,sky:skies[name]||skies.clear||smallSky,skyReady:!!skies[name],
     skyPower:original?s.sky:baseSky*(night&&name!==sky?.081:1)*(w==='storm'?.58:1),
     env:original?s.ambient:baseEnv*(night&&name!==sky?.1:1),rain,w,snow,windy,storm}
 }

@@ -1,11 +1,10 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {asset} from './asset.js'
+import {surface} from './stream.js'
 import {rng} from './utils.js'
 
-const loader=new T.TextureLoader()
 function scan(channel){
-  const texture=loader.load(asset('/timber/oak-'+channel+'.jpg'))
+  const texture=surface('/timber/oak-'+channel+'.jpg')
   texture.wrapS=texture.wrapT=T.RepeatWrapping
   texture.anisotropy=8
   if(channel==='albedo')texture.colorSpace=T.SRGBColorSpace

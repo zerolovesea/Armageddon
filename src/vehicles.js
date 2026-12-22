@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import {asset} from './asset.js'
+import {surface} from './stream.js'
 import {saloon} from './carbody.js'
 
 const sizes = {
@@ -196,9 +196,8 @@ function livery() {
 // The bodywork uses measured wear from a photographed metal sheet. Its
 // pigmentation is replaced by an enamel topcoat, leaving exposed steel at pits.
 function autoFinishes(){
-  const loader=new THREE.TextureLoader()
   function texture(name){
-    const map=loader.load(asset('/vehicles/'+name+'.jpg'))
+    const map=surface('/vehicles/'+name+'.jpg')
     map.wrapS=map.wrapT=THREE.RepeatWrapping
     map.anisotropy=8
     return map

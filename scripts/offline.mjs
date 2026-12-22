@@ -1,4 +1,4 @@
-// Run "npm run build" then "node scripts/offline.mjs".
+// Run "npm run offline" to build and export the standalone edition.
 // Reuse Vite's production module so the offline edition needs no web server.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { extname, join, posix } from 'node:path'

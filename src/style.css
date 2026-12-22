@@ -58,3 +58,4 @@ button[aria-pressed=true],button[aria-expanded=true],#tools button[aria-expanded
   #more .choices button{width:min(8.5vw,40px);height:min(8.5vw,40px)}
   #more #adjust{width:185px}
 }
+body.ready.entering #loading{inset:var(--edge) auto auto var(--edge);opacity:1;background:transparent}

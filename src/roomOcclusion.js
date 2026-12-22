@@ -1,26 +1,25 @@
 import * as T from 'three'
-import {asset} from './asset.js'
+import {surface,surfacesReady} from './stream.js'
 import {planes} from '../scripts/bake/planes.js'
 
 // Only annotated receiver materials read the bake. Using position keeps each
 // board's UVs available for its finish and avoids coplanar shadow geometry.
 export async function applyOcclusion(root,strength,probe){
-  const loader=new T.TextureLoader(), materials=new Set(), maps=new Map()
+  const materials=new Set()
   const center=root.getWorldPosition(new T.Vector3())
   root.traverse(obj=>{
     const m=obj.material
     if(m?.userData?.aoPlane)materials.add(m)
   })
-  await Promise.all([...materials].map(async m=>{
+  for(const m of materials){
     const name=m.userData.aoPlane
     const {origin,u,v}=planes[name]
-    if(!maps.has(name))maps.set(name,Promise.all([name,name+'-sky'].map(async id=>{
-      const texture=await loader.loadAsync(asset('/bake/'+id+'.jpg'))
+    const [texture,sky]=[name,name+'-sky'].map(id=>{
+      const texture=surface('/bake/'+id+'.jpg','shadows')
       texture.flipY=false
       texture.anisotropy=8
       return texture
-    })))
-    const [texture,sky]=await maps.get(name)
+    })
     const timber=['floor','coffee','desk'].includes(name)
     const axis=arr=>new T.Vector3(...arr).divideScalar(new T.Vector3(...arr).lengthSq())
     const base=m.onBeforeCompile,key=m.customProgramCacheKey()
@@ -75,5 +74,6 @@ export async function applyOcclusion(root,strength,probe){
       `)
     }
     m.needsUpdate=true
-  }))
+  }
+  await surfacesReady('shadows')
 }

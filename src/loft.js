@@ -6,6 +6,7 @@ import {sofa} from './seating.js'
 import {ApartmentBounds} from './collisions.js'
 import {applyOcclusion} from './roomOcclusion.js'
 import {tex} from './utils.js'
+import {streaming,surfacesReady,furnitureReady} from './stream.js'
 import {group,box,make,bar,face,monitor,led,light,models,material,drum,bookStack,batch,walnut,oak,black,brass,plastic} from './homeKit.js'
 
 const pi=Math.PI
@@ -111,7 +112,7 @@ function controlsForRoom(api,camera,canvas){
     pointers.clear()
     keys.clear()
   }
-  api.enter=()=>api.view(0)
+  api.enter=()=>{api.view(0);api.startFurniture?.()}
   function move(right,forward,vertical=0){
     // Only the seated pose overlaps a solid. Rise towards the clear aisle
     // before allowing free walking, even when the first step is backwards.
@@ -182,12 +183,16 @@ function controlsForRoom(api,camera,canvas){
     if(!paused)api.pane.uniforms.seconds.value+=dt
   }
 }
-export function createLoft(camera,canvas){
+export function createLoft(camera,canvas,api={}){
   const scene=new T.Scene(),p=group(scene,...location.toArray())
   const {pane,prepare,invalidate,varnish}=glazing(scene,location)
-  const {place,pending}=models()
+  const {place,pending,start}=models(()=>{
+    // Invalidate the stationary room as each piece arrives.
+    api.revision=(api.revision||0)+1
+    api.change?.()
+  })
   const bounds=new ApartmentBounds(2.98,3.1,.172)
-  const api={scene,pane,prepare,invalidate,bounds,enabled:false,shadows:true}
+  Object.assign(api,{scene,pane,prepare,invalidate,bounds,enabled:false,shadows:true})
   envelope(p,pane)
   api.sofa=sofa(group(p,-2.267,0,-1.482,pi/2))
   bounds.box(-2.267,-1.482,2.4,1.035,pi/2)
@@ -261,7 +266,25 @@ export function createLoft(camera,canvas){
     pane.uniforms.night.value=state.dark
     api.shadows=true
   }
-  api.ready=Promise.all(pending).then(async()=>{batch(p);await applyOcclusion(p,1.11,varnish);api.shadows=true})
+  // The envelope, sofa, desk and lighting are usable before the GLBs arrive.
+  // Start optional downloads after the low mips and baked shadows have priority.
+  const furniture=Promise.allSettled(pending).then(results=>{
+    for(const result of results)if(result.status==='rejected'){
+      if(!streaming)throw result.reason
+      console.warn('Furniture unavailable',result.reason)
+    }
+    batch(p)
+    if(streaming&&results.every(result=>result.status==='fulfilled'))furnitureReady()
+    api.shadows=true
+    api.change?.()
+  })
+  if(streaming)batch(p)
+  else start()
+  api.ready=Promise.all([surfacesReady('apartment'),applyOcclusion(p,1.11,varnish),
+    streaming?null:furniture]).then(()=>{
+    api.shadows=true
+  })
+  if(streaming)api.startFurniture=start
   controlsForRoom(api,camera,canvas)
   return api
 }

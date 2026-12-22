@@ -12,7 +12,8 @@ import {planes} from './planes.js'
 const root=fileURLToPath(new URL('../..',import.meta.url))
 const work=await mkdtemp(join(tmpdir(),'loft-bake-'))
 const bin=join(work,'trace'),mesh=join(work,'scene.bin')
-const out=join(root,'public/bake')
+const shell=process.argv.includes('--shell')
+const out=join(root,shell?'public/preview':'public/bake')
 const start=Date.now()
 
 async function exportMesh(){
@@ -26,6 +27,7 @@ async function exportMesh(){
     await page.route('**/src/roomOcclusion.js*',route=>route.fulfill({
       contentType:'text/javascript',body:'export async function applyOcclusion(){}'
     }))
+    if(shell)await page.addInitScript(()=>{window.__bakeShell=true})
     await page.goto(process.env.LOFT_URL||'http://127.0.0.1:5173/')
     await page.waitForFunction(()=>window.preview?.loft?.scene)
     // Local binary upload via an intercepted request avoids large arrays of
@@ -73,16 +75,22 @@ try{
     join(root,'scripts/bake/trace.cpp'),'-o',bin],{stdio:'inherit'})
   await exportMesh()
   const samples=Number(process.env.BAKE_SAMPLES||96)
-  const scale=Number(process.env.BAKE_SCALE||1.35)
+  const scale=Number(process.env.BAKE_SCALE||(shell?.56:1.35))
   const frames=Object.entries(planes).map(([name,{origin,u,v,n}])=>{
     const px=({desk:400,coffee:400,floor:126,rug:126}[name]??97)*scale
     return [name,Math.round(px*Math.hypot(...u)),Math.round(px*Math.hypot(...v)),...origin,...u,...v,...n].join(' ')
   })
   execFileSync(bin,[mesh,String(samples)],{cwd:work,input:frames.join('\n'),stdio:['pipe','inherit','inherit']})
   await mkdir(out,{recursive:true})
+  const shadows={}
   for(const key of Object.keys(planes))for(const name of [key,key+'-sky']){
-    execFileSync('magick',[join(work,name+'.pgm'),'-quality','96',join(out,name+'.jpg')])
+    const args=[join(work,name+'.pgm'),'-quality']
+    if(shell){
+      const bytes=execFileSync('magick',[...args,'88','jpg:-'])
+      shadows['/bake/'+name+'.jpg']='data:image/jpeg;base64,'+bytes.toString('base64')
+    }else execFileSync('magick',[...args,'96',join(out,name+'.jpg')])
   }
+  if(shell)await writeFile(join(out,'shadows.json'),JSON.stringify(shadows))
   console.log('Visibility baked in',((Date.now()-start)/1000).toFixed(1),'s')
 }finally{
   await rm(work,{recursive:true,force:true})

@@ -169,11 +169,14 @@ export function bookStack(p,x,y,z,count=4){
     y+=h
   }
 }
-export function models(){
+export function models(onPlace){
   const cache={},pending=[],loader=new GLTFLoader()
+  let start
+  const gate=new Promise(resolve=>{start=resolve})
   function place(parent,name,x,y,z,yaw=0,scale=1){
     const node=group(parent,x,y,z,yaw)
-    if(!cache[name])cache[name]=loader.loadAsync(asset('/loft/'+name+'.glb')).then(({scene})=>{
+    if(import.meta.env.DEV&&globalThis.__bakeShell)return node
+    if(!cache[name])cache[name]=gate.then(()=>loader.loadAsync(asset('/loft/'+name+'.glb'))).then(({scene})=>{
       scene.traverse(obj=>{
         if(!obj.isMesh)return
         obj.castShadow=obj.receiveShadow=true
@@ -204,10 +207,11 @@ export function models(){
       node.add(model)
       if(typeof scale==='number')node.scale.setScalar(scale)
       else node.scale.set(...scale)
+      onPlace()
     }))
     return node
   }
-  return {place,pending}
+  return {place,pending,start}
 }
 // Combine static parts in room coordinates while keeping the projector mechanism separate.
 export function batch(root){

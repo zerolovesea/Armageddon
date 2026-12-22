@@ -55,7 +55,7 @@ export function indoorRenderer(city,loft,camera,sharp){
     street.scissor.set(x,y,right-x,top-y)
     return true
   }
-  let cover=-1,burst=-1,changing=false,pending=false
+  let cover=-1,burst=-1,changing=false,pending=false,revision
   return (renderer,target)=>{
     const {width:w,height:h}=target
     const scale=sharp()?1:.94
@@ -74,7 +74,7 @@ export function indoorRenderer(city,loft,camera,sharp){
     if(loft.shadows)renderer.shadowMap.needsUpdate=true
     loft.prepare(renderer,target,loft.shadows,camera,loft.wind,street.texture,visible)
     const moved=!pose.equals(camera.matrixWorld)||!projection.equals(camera.projectionMatrix)
-    const redraw=moved||loft.shadows||loft.moving||changing||room.width!==w||room.height!==h||
+    const redraw=moved||revision!==loft.revision||loft.shadows||loft.moving||changing||room.width!==w||room.height!==h||
       Math.abs(cover-loft.cover)>.023||Math.abs(burst-loft.burst)>.008
     if(redraw){
       room.setSize(w,h)
@@ -84,6 +84,7 @@ export function indoorRenderer(city,loft,camera,sharp){
       pose.copy(camera.matrixWorld)
       projection.copy(camera.projectionMatrix)
       cover=loft.cover;burst=loft.burst
+      revision=loft.revision
       changing=loft.moving
       loft.shadows=false
     }

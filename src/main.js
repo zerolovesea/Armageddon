@@ -3,15 +3,14 @@ import {createNavigation} from './navigation.js'
 import {createRainImpacts} from './rainImpacts.js'
 import {createFront,shortCircuit} from './front.js'
 import {createGusts} from './gusts.js'
-import {skyReady,climate,practicals,cityReflections,lightning,horizon} from './lighting.js'
-import {createLoft} from './loft.js'
+import {initialSky,loadSky,climate,practicals,cityReflections,lightning,horizon} from './lighting.js'
+import {streaming,preview,surfacesReady,refine,onDetail} from './stream.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { BloomEffect,EffectComposer,EffectPass,RenderPass,ToneMappingEffect,ToneMappingMode,SMAAEffect,Effect } from 'postprocessing'
 import { N8AOPostPass } from 'n8ao'
 import {createVehicles} from './vehicles.js'
 import {createStreet} from './street.js'
-import {createHorde} from './horde.js'
 import {terrain,weatherMaterials} from './ground.js'
 import {city} from './architecture.js'
 import {flood} from './flood.js'
@@ -61,7 +60,7 @@ sun.shadow.bias=-.00018
 scene.add(sun,hemi)
 const lightFlash=lightning(scene)
 const skyHaze=horizon(scene)
-const loft=createLoft(camera,canvas)
+const loft={enabled:false}
 let navigation
 const cull=city(scene)
 const ground=terrain(scene)
@@ -69,9 +68,9 @@ const front=createFront()
 const bend=createGusts(scene)
 const arc=shortCircuit(scene)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
-const horde=createHorde()
+let horde,hordeTask,loftTask,loftReady=false,started=false
 const fleet=createVehicles(),street=createStreet()
-scene.add(street,fleet,horde,createBridge())
+scene.add(street,fleet,createBridge())
 const lightStreet=practicals(scene,street,fleet)
 const atmosphere=weather(scene)
 const fire=createFire()
@@ -100,9 +99,8 @@ const film=new Effect('Print',`
 const composer=new EffectComposer(renderer,{frameBufferType:T.HalfFloatType})
 const outdoors=new RenderPass(scene,camera)
 composer.addPass(outdoors)
-const indoors=new RenderPass(loft.scene,camera)
+const indoors=new RenderPass(new T.Scene(),camera)
 indoors.enabled=false
-indoors.render=indoorRenderer(scene,loft,camera,()=>quality>1||!!screenshot)
 composer.addPass(indoors)
 const ao=new N8AOPostPass(scene,camera,innerWidth,innerHeight)
 Object.assign(ao.configuration,{gammaCorrection:false,aoRadius:1.55,distanceFalloff:.8,intensity:3.72,halfRes:true,aoSamples:10,denoiseSamples:5,denoiseIterations:1,transparencyAware:false})
@@ -149,6 +147,47 @@ function resize(){
 window.addEventListener('resize',resize)
 resize()
 let active=0, height=1.02, paused=false, time=0, hour=-1, skyMode="auto", state
+function loadHorde(){
+  if(!hordeTask)hordeTask=import('./horde.js').then(async({createHorde})=>{
+    const group=createHorde()
+    await group.userData.ready
+    horde=group
+    horde.visible=scenarios[active].id==='zombie'
+    scene.add(horde)
+    if(horde.visible)renderer.shadowMap.needsUpdate=dirty=true
+  }).catch(error=>{hordeTask=null;throw error})
+  return hordeTask
+}
+
+function loadLoft(){
+  if(!loftTask){
+    preview('apartment')
+    preview('shadows')
+    loftTask=import('./loft.js').then(async({createLoft})=>{
+      if(!loft.scene)createLoft(camera,canvas,loft)
+      await loft.ready
+      indoors.scene=loft.scene
+      indoors.render=indoorRenderer(scene,loft,camera,()=>quality>1||!!screenshot)
+      loftReady=true
+    }).catch(error=>{loftTask=null;throw error})
+  }
+  return loftTask
+}
+
+function refineView(){
+  refine(scenarios[active].id,indoors.enabled)
+  if(state.skyReady)return
+  const key=state.skyKey
+  loadSky(key).then(sky=>{
+    // The viewer may have switched weather again during the request.
+    if(state.skyKey!==key||state.skyReady)return
+    state.skyReady=true
+    scene.environment=scene.background=state.sky=sky
+    if(indoors.enabled)loft.light(state)
+    reflect=dirty=true
+  }).catch(error=>console.warn('Keeping current sky',error))
+}
+
 function setScene(index){
   active=index
   dirty=true
@@ -170,8 +209,10 @@ function setScene(index){
   grade.value.set(...state.grade).lerp(new T.Vector3(1,1,1),indoors.enabled?.87:.02).multiplyScalar(2**ev)
   heat.value=s.id==='heat'&&!indoors.enabled?1:0
   reflect=true
-  loft.light(state)
-  horde.visible=s.id==='zombie'
+  if(indoors.enabled)loft.light(state)
+  if(horde)horde.visible=s.id==='zombie'
+  else if(s.id==='zombie')loadHorde().catch(error=>console.warn('Crowd unavailable',error))
+  if(started)refineView()
   fire.userData.mode=s.id
   fleet.userData.flooded(s.id==='flood',height)
   ground(s.id)
@@ -192,12 +233,14 @@ function room(on){
   loft.enabled=on
   if(on){
     restoreView=[camera.position.clone(),controls.target.clone()]
+    loft.light(state)
     loft.enter()
   }else if(restoreView){
     camera.position.copy(restoreView[0])
     controls.target.copy(restoreView[1])
     controls.update()
   }
+  refineView()
   ao.configuration.aoRadius=on?.43:1.55
   ao.configuration.intensity=on?2.67:3.72
   camera.near=on?.048:.17
@@ -232,7 +275,7 @@ function initUI(){
   }
   const stop=mount({
     seatHit,connectThunder:fn=>{rumble=fn},scene:setScene,active:()=>active,camera:chooseCamera,
-    room,look:n=>loft.view(n),project:()=>loft.project(),clock:t=>{hour=t;setScene(active)},weather:w=>{skyMode=w;setScene(active)},
+    prepareRoom:()=>loftReady?null:loadLoft(),room,look:n=>loft.view(n),project:()=>loft.project(),clock:t=>{hour=t;setScene(active)},weather:w=>{skyMode=w;setScene(active)},
     pause:on=>{paused=on},
     rotate:on=>{controls.autoRotate=on},
     exposure:value=>{dirty=true;ev=value;grade.value.set(...state.grade).lerp(new T.Vector3(1,1,1),indoors.enabled?.87:.02).multiplyScalar(2**ev)},
@@ -300,7 +343,7 @@ function tick(now){
   const distance=indoors.enabled?25:controls.getDistance()
   scene.fog.density=state.density*T.MathUtils.lerp(1,.35,T.MathUtils.smoothstep(distance,31,96))
   cull(camera,indoors.enabled?camera.position:controls.target)
-  if(horde.visible){
+  if(horde?.visible){
     horde.userData.update(time)
     if(time-lastShadow>.24){renderer.shadowMap.needsUpdate=true;lastShadow=time}
   }
@@ -331,12 +374,32 @@ function tick(now){
   if(screenshot){saveImage(screenshot);screenshot=null;restoreScale=dirty=true}
 }
 async function init(){
-  await Promise.all([skyReady,horde.userData.ready,loft.ready,fleet.userData.ready])
+  await Promise.all([initialSky(),surfacesReady('street'),
+    ...(streaming?[]:[loadHorde(),loadLoft()])])
   captureSky=cityReflections(renderer,scene,fleet)
   setScene(0)
   initUI()
   tick(performance.now())
   document.body.classList.add('ready')
+  if(streaming){
+    // Keep the reflection probes in sync without recapturing six faces for
+    // every JPEG as it arrives.
+    let streetTimer,roomTimer
+    onDetail(view=>{
+      dirty=true
+      if(view!=='street'){
+        clearTimeout(roomTimer)
+        roomTimer=setTimeout(()=>{loft.shadows=dirty=true},240)
+      }else{
+        clearTimeout(streetTimer)
+        streetTimer=setTimeout(()=>{reflect=dirty=true},420)
+      }
+    })
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      started=true
+      refineView()
+    }))
+  }
   if(import.meta.env.DEV)window.preview={setScene,camera,controls,renderer,scene,ao,home,loft,room,chooseCamera}
 }
 init().catch(e=>{console.error(e);$('loading').textContent='场景加载失败，请刷新重试'})
