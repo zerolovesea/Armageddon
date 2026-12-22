@@ -1,0 +1,24 @@
+{
+  "name": "armageddon",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test scripts/*.test.mjs && node scripts/verify.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "offline": "npm run build && node scripts/offline.mjs"
+  },
+  "description": "交互式三维城市灾难场景",
+  "dependencies": {
+    "lucide": "^0.556.0",
+    "n8ao": "^1.10.1",
+    "postprocessing": "^6.38.0",
+    "three": "^0.180.0"
+  },
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "vite": "^7.2.4"
+  }
+}

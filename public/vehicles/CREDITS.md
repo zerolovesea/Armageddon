@@ -1,0 +1,1 @@
+Weathering on vehicle paint and chrome uses the albedo, roughness and tangent normal maps of [Rusty Metal 03](https://polyhaven.com/a/rusty_metal_03) by Amal Kumar, [CC0 via Poly Haven](https://polyhaven.com/license). Base colors and roughness are remapped for the individual finishes. Models, decals, glass breakup and livery are original to this scene.

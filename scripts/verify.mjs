@@ -1,0 +1,176 @@
+import {existsSync} from 'node:fs'
+import {chromium} from 'playwright'
+import {strict as assert} from 'node:assert'
+import {readFile, mkdir} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
+
+const local=existsSync('/Applications/Google Chrome.app')?'chrome':undefined
+const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||local})
+const failures=[]
+const shots=process.argv.includes('--stills')
+try {
+  const ctx=await browser.newContext({offline:true,viewport:shots?{width:2400,height:1500}:{width:1280,height:800}})
+  const page=await ctx.newPage()
+  page.on('console',m=>{if(m.type()==='error')failures.push(m.text())})
+  page.on('pageerror',e=>failures.push(String(e)))
+  page.on('request',r=>{if(/^https?:/.test(r.url()))failures.push(r.url())})
+  const file=new URL('../output/Armageddon.html',import.meta.url)
+  await page.goto(file.href)
+  await page.waitForSelector('body.ready',{state:'visible',timeout:30000}).catch(async error=>{console.error(failures,await page.locator('body').innerText());throw error})
+  await page.waitForTimeout(550)
+  const click=sel=>page.locator(sel).click({timeout:7500})
+  const scenes=page.locator('nav button')
+  assert.equal(await scenes.count(),8)
+  assert.equal((await page.locator('#hud').innerText()).trim(),'')
+  const more=()=>click('#settings')
+  async function capture(name){
+    if(!await page.locator('#capture').isVisible())await more()
+    const pending=page.waitForEvent('download')
+    await click('#capture')
+    const download=await pending
+    const image=await readFile(await download.path())
+    assert.equal(image.toString('ascii',1,4),'PNG')
+    assert.ok(image.length>50000)
+    if(shots)assert.deepEqual([image.readUInt32BE(16),image.readUInt32BE(20)],[2400,1500])
+    if(shots){
+      await mkdir(new URL('./stills/',file),{recursive:true})
+      await download.saveAs(fileURLToPath(new URL(name?'./'+name+'.png':'./stills/'+download.suggestedFilename(),file)))
+    }
+  }
+  if(shots)await page.screenshot({path:fileURLToPath(new URL('./Preview.jpg',file)),quality:94})
+  const names=[]
+  for(let i=0;i<8;i++){
+    const tab=scenes.nth(i)
+    await tab.click()
+    await page.waitForTimeout(450)
+    assert.equal(await tab.getAttribute('aria-pressed'),'true')
+    names.push(await tab.getAttribute('aria-label'))
+    if(shots){await more();await capture()}
+  }
+  console.log(names.join(' / '))
+  await page.keyboard.press('1')
+  await click('#audio')
+  await page.waitForSelector('[aria-label="关闭环境音"]')
+  await page.keyboard.press('i')
+  assert.equal(await page.getAttribute('#apartment','aria-pressed'),'true')
+  await page.waitForTimeout(500)
+  if(shots)await capture('Apartment')
+  if(shots)await page.keyboard.press('v')
+  else await page.mouse.dblclick(146,474)
+  assert.equal(await page.getAttribute('#view','aria-label'),'电脑工作区 (V)')
+  if(shots){
+    await capture('Window')
+    await page.keyboard.press('7')
+    await page.waitForTimeout(450)
+    await capture('Funnel')
+    await page.keyboard.press('8')
+    await page.waitForTimeout(450)
+    await capture('ImpactSofa')
+    await page.keyboard.press('1')
+  }
+  await page.keyboard.press('v')
+  if(shots)await capture('Studio')
+  await page.keyboard.press('v')
+  await page.keyboard.press('p')
+  assert.equal(await page.getAttribute('#projector','aria-pressed'),'true')
+  if(shots){
+    await page.waitForTimeout(2200)
+    await capture('Cinema')
+  }
+  await page.keyboard.press('v')
+  if(shots)await capture('Reading')
+  await page.keyboard.press('v')
+  if(shots){
+    await page.keyboard.press('8')
+    await page.waitForTimeout(550)
+    await capture('ImpactRoom')
+    await page.keyboard.press('2')
+    await page.waitForTimeout(450)
+    await capture('SnowRoom')
+    await page.keyboard.press('1')
+  }
+  if(!await page.locator('#clock').isVisible())await more()
+  await click('#clock')
+  const periods=page.locator('#periods button')
+  assert.equal(await periods.count(),7)
+  for(const id of ['dawn','morning','noon','pm','sunset','night']){
+    await click('#'+id)
+    assert.equal(await page.getAttribute('#'+id,'aria-pressed'),'true')
+  }
+  await click('#weather')
+  assert.equal(await page.locator('#conditions button').count(),9)
+  for(const id of ['clear','cloud','rain','blizzard','fog','dust','downpour','storm']){
+    await click('#'+id)
+    assert.equal(await page.getAttribute('#'+id,'aria-pressed'),'true')
+  }
+  if(shots)await capture('ApartmentNight')
+  await page.keyboard.press('v')
+  if(shots)await capture('Deluge')
+  await page.keyboard.down('s')
+  await page.waitForTimeout(800)
+  await page.keyboard.up('s')
+  await page.keyboard.press('i')
+  assert.equal(await page.getAttribute('#apartment','aria-pressed'),'false')
+  await click('#auto')
+  if(shots)await capture('Night')
+  await click('#clock')
+  await click('#sunset')
+  if(shots)await capture('Sunset')
+  await click('#original')
+  await click('#weather')
+  await click('#downpour')
+  if(shots)await capture('Rain')
+  if(shots){
+    await page.keyboard.press('i')
+    await page.keyboard.press('v')
+    await page.waitForTimeout(1500)
+    await capture('RainSofa')
+    await page.keyboard.press('i')
+    if(!await page.locator('#weather').isVisible())await more()
+    await click('#weather')
+  }
+  await click('#auto')
+  console.log('Apartment, projector, indoor movement, 6 times and 8 weather presets passed.')
+  await click('#audio')
+  await more()
+  await click('#water')
+  await page.fill('#level','2.75')
+  await click('#exposure')
+  await page.fill('#light','0.3')
+  await click('#pause')
+  await click('#view')
+  await click('#quality')
+  await click('#spin')
+  await page.waitForTimeout(350)
+  await click('#spin')
+  await click('#quality')
+  await click('#view')
+  await click('#pause')
+  if(!shots)await capture()
+  await click('#hide')
+  assert.equal(await page.locator('#hud').isVisible(),false)
+  await page.keyboard.press('h')
+  await click('#reset')
+  await page.mouse.move(480,340)
+  await page.mouse.down()
+  await page.mouse.move(906,373,{steps:8})
+  await page.mouse.up()
+  await page.mouse.wheel(0,-250)
+  await page.keyboard.press('r')
+  await page.setViewportSize({width:390,height:844})
+  await page.keyboard.press('i')
+  await more()
+  await click('#weather')
+  await click('#blizzard')
+  for(const b of await page.locator('button:visible').all()){
+    const rect=await b.boundingBox()
+    assert.ok(rect.x>=0 && rect.x+rect.width<=390 && rect.y>=0 && rect.y+rect.height<=844,await b.getAttribute('aria-label'))
+  }
+  await click('#clock')
+  await click('#noon')
+  await click('#apartment')
+  assert.deepEqual(failures,[])
+  console.log('Offline rendering, controls, sound, PNG downloads and portrait layout passed.')
+} finally {
+  await browser.close()
+}
