@@ -67,6 +67,7 @@ Thunderstorms include flashes. Enable reduced motion in your operating system to
 - **City.** Three.js builds the street, building facades, vehicles, and damaged elevated railway at meter scale. HDR skies, physically based materials, ambient occlusion, and ACES tone mapping carry changes in light across the block.
 - **Apartment.** One 37 m² apartment is accessible. Baked lighting maps capture how furniture blocks window light. Collision shapes let the camera slide along furniture edges. The room's color and depth buffers can be reused while the view is still, so the street and rain keep moving.
 - **Weather.** Wind drives airborne rain, drifting objects, and smoke. Drops on the glass merge as they slide and refract the live street view. Walk within half a meter of a wet window to bring the droplets into focus.
+- **Progressive loading.** The web build starts with the full street geometry and small versions of its textures and HDR sky. Once you can move, it streams original maps into the same materials. The apartment, crowd, other skies, and disaster-specific ground textures load when selected. You can sit on the sofa while the standalone furniture models arrive. The room uses a separate lighting bake until those models are present.
 - **Performance.** The default quality preset adjusts resolution to frame time. The gauge cycles through detail, performance, and adaptive quality. Reflections, water, and atmospheric effects are real-time approximations.
 
 ## Build and test
@@ -80,12 +81,16 @@ The offline build creates `dist/` and a self-contained `output/Armageddon.html`.
 
 Tests cover camera input, furniture collisions, weather events, and an offline browser walkthrough. They require Chrome on macOS or a Playwright Chromium installation. If needed, run `npx playwright install chromium` before testing.
 
+To test the production loading path, run `npm run build` followed by `node scripts/verify-streaming.mjs --stills`. The test delays large downloads, checks that navigation works, then releases the downloads and captures the finished views in `output/web/`. Development and offline builds load the full scene up front so capture tools can use all assets immediately.
+
 | Task | Command | Prerequisite |
 | --- | --- | --- |
 | Capture 2400 × 1500 PNGs | `node scripts/verify.mjs --stills` | Offline build |
 | Measure frame times and draw calls | `node scripts/benchmark.mjs` | Dev server |
 | Record a silent rain study | `node scripts/motion.mjs --rain` | Dev server and FFmpeg |
 | Rebuild indoor lighting maps after changing furniture | `node scripts/bake/build.mjs` | Dev server, ImageMagick and a C++17 compiler |
+| Rebuild the initial room lighting without imported furniture | `node scripts/bake/build.mjs --shell` | Same as the full lighting bake |
+| Regenerate preview packs after replacing source textures | `node scripts/previews.mjs` | ImageMagick 7 with HDRI |
 
 The development tools default to `http://127.0.0.1:5173/`. Set `LOFT_URL` if Vite uses another address. The video recorder advances the simulation at fixed intervals. Use the benchmark for real-time measurements.
 
