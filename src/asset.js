@@ -1,4 +1,4 @@
-// The self-contained edition resolves the same asset paths to embedded blobs.
+// Keep the original keys for embedded blobs. Web builds may live under a subpath.
 export function asset(path) {
-  return globalThis.__media?.[path] || path
+  return globalThis.__media?.[path] ?? import.meta.env.BASE_URL + path.slice(1)
 }
