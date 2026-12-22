@@ -1,5 +1,7 @@
 # Armageddon
 
+**[Launch the live demo ↗](https://zerolovesea.github.io/Armageddon/)** · [Controls](#controls) · [Run locally](#run-locally)
+
 Explore a city block through eight disasters in real time. Orbit the flooded intersection, drop to street level, or watch a tornado pass the windows of a furnished high-rise apartment.
 
 ![A taxi, bus and ambulance stranded in floodwater as the sun sets over West 23rd Street](docs/screenshots/flood-at-sunset.jpg)
